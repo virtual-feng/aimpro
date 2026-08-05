@@ -137,11 +137,17 @@ def analyze_args():
     parser.add_argument('-w', '--watermark', choices=['Y', 'N'], default="Y")
     return parser.parse_args()
     
-def display_duration(start,message): 
-    end_time=datetime.now()
-    delta = (end_time-start_time).total_seconds()
-    delta_in_minutes, reminding_seconds = int(delta//60), int(delta%60) 
-    print(f"it took {delta_in_minutes} minutes and {reminding_seconds} seconds to {message}.")
+import time
+def time_it(func):
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        result = func(*args, **kwargs)
+        end = time.perf_counter()
+        delta = end-start
+        minutes, seconds = int(delta//60), int(delta%60) 
+        print(f"{func.__name__} took {minutes} minutes and {seconds} seconds. ")
+        return result
+    return wrapper
 
 if __name__ == "__main__":
     from common_utils import setup_logger
@@ -160,28 +166,25 @@ if __name__ == "__main__":
             video_files=[os.path.join(args.root_folder, v) for v in video_files]
             output_file=os.path.join(args.root_folder, output_file)
         
-        process_start_time=datetime.now()
+        @time_it
+        def pre_process():
+            VideoPreprocessor(video_files, workspace).process()
+        pre_process()
+        
+        @time_it
+        def pick_clips():
+            video_files= glob.glob(f"{workspace.dir}/procesed_*", recursive=False)
+            ClipPicker(video_files, workspace ).process()
+        pick_clips()
 
-        start_time=datetime.now()
-        VideoPreprocessor(video_files, workspace).process()
-        display_duration(start_time,"preprocess videos")
-
-
-        start_time=datetime.now()
-        video_files= glob.glob(f"{workspace.dir}/procesed_*", recursive=False)
-        ClipPicker(video_files, workspace ).process()
-        display_duration(start_time,"select footage")
-
-
-        start_time=datetime.now()
-        VideoComposer(workspace,output_file, args.pip.upper()=='Y', args.watermark.upper()=='Y').process()
-        display_duration(start_time,"compose the final video.") 
-
-        display_duration(process_start_time,"run full pipeline.") 
+        @time_it
+        def compose():
+            VideoComposer(workspace,output_file, args.pip.upper()=='Y', args.watermark.upper()=='Y').process()
+        compose()
 
         # fix the iphone ffmpeg -i iphone.mp4 -vcodec libx264 -crf 18 -r 30 -pix_fmt yuv420p fixed_iphone.mp4
     finally:
-        #pass 
-        workspace.remove_workspace()
+        pass 
+        #workspace.remove_workspace()
         #to drop off audio : ffmpeg -i q1.MP4 -an -c:v copy q1_na.mp4
 

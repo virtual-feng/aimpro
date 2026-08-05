@@ -79,11 +79,29 @@ def align_two_videos(v_a, v_b,  out_a, out_b,  sample_rate=16000):
     else: 
         shutil.copyfile(v_a, out_a)
         shutil.copyfile(v_b, out_b)
-    
 
+import argparse
+def analyze_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-r", "--root_dir", type=str,   help="the root dir of all video files, optional.")
+    parser.add_argument("-a", "--video_a", type=str,   help="video files from 2 or more cameras. If root_folder specified, we assume all video files are under the same root folder.")
+    parser.add_argument("-b", "--video_b", type=str,   help="the output file name. If root_folder specified , the output file will be under the root folder.")
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    from common_utils import setup_logger
+    setup_logger('INFO')
+    args = analyze_args()
+
+    workspace_dir="/Volumes/RAMDisk"
+
+    video_a = os.path.join(args.root_dir, args.video_a)
+    video_b = os.path.join(args.root_dir, args.video_b)
         
+    offset, meaning = find_offset_seconds(workspace_dir,video_a, video_b, sample_rate=16000)
 
-
-        
+    print(f"offset = {offset}")
+    print(f"{meaning}")
         
     

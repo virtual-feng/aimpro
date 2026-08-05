@@ -88,12 +88,13 @@ def smooth_active_camera_index(ts, min_sequence_len=2): #2 means 1 second.
 
 debug=False
 class ClipPicker(): 
-    def __init__(self, video_files,workspace):
+    def __init__(self, video_files,workspace, active_index_strategy='num_first'):
         self.video_files=video_files
         self.workspace=workspace
+        self.active_index_strategy=active_index_strategy
         #model_path=os.path.join(os.getenv("ml_model_dir"),"yolo26-basketball-player-detection-model-small-test_v3_80_epochs.pt") 
         #model_path=os.path.join(os.getenv("ml_model_dir"),"yolo26-nano-basketball-player-808-imgsz-1280-epochs-120.pt")
-        model_path=os.path.join(os.getenv("ml_model_dir"),"yolo26-nano-ball-player-imgsz-1280-epochs-120-bball-relabel.pt.pt")
+        #model_path=os.path.join(os.getenv("ml_model_dir"),"yolo26-nano-ball-player-imgsz-1280-epochs-120-bball-relabel.pt.pt")
         model_path=os.path.join(os.getenv("ml_model_dir"),"yolo26-p2-ball-player-imgsz-1280-epochs-150-ball-relabeled.pt")
         self.object_detector=ObjectDetector(model_path)
         logging.info(f"loaded ml model from  {model_path} ")
@@ -215,73 +216,12 @@ class ClipPicker():
             dfs.append(df)
         mdf =pd.concat(dfs, axis=1)
 
-        def active_camera_index(df): 
-            # cols = [c for c in df.columns if c.startswith('has_baseketball_') ]
-            # cols.sort(key=lambda x:x.split("_")[-1])
-            # logging.info(f"cols={cols}")
-            # h=df[cols].to_numpy()
-            # logging.info(f"p={p.shape}")
-
-            
+        def active_camera_index_ball_player_area(df): 
             cols = [c for c in df.columns if c.startswith('total_num_of_players_') ]
             cols.sort(key=lambda x:x.split("_")[-1])
-            logging.info(f"cols={cols}")
             p=df[cols].to_numpy()
-            logging.info(f"p={p.shape}")
 
-            cols = [c for c in df.columns if c.startswith('total_object_area_') ]
-            cols.sort(key=lambda x:x.split("_")[-1])
-            logging.info(f"cols={cols}")
-            a=df[cols].to_numpy()
-            logging.info(f"a={a.shape}")
-
-            p_max = np.max(p, axis=1, keepdims=True)
-            logging.info(f"p_max={p_max.shape}")
-
-            is_p_max = (p == p_max)
-            masked_a = np.where(is_p_max, a, -np.inf)
-            logging.info(f"masked_a={masked_a.shape}")
-
-
-            return pd.Series(np.argmax(masked_a, axis=1) )
-        
-        def active_camera_index_with_ball(df): 
             cols = [c for c in df.columns if c.startswith('has_baseketball_') ]
-            cols.sort(key=lambda x:x.split("_")[-1])
-            h=df[cols].to_numpy()
-            
-            cols = [c for c in df.columns if c.startswith('total_num_of_players_') ]
-            cols.sort(key=lambda x:x.split("_")[-1])
-            p=df[cols].to_numpy()
-            
-            cols = [c for c in df.columns if c.startswith('total_object_area_') ]
-            cols.sort(key=lambda x:x.split("_")[-1])
-            a=df[cols].to_numpy()
-            
-            only_one_has_ball = (h.sum(axis=1) == 1)
-            r1_idx = np.argmax(h, axis=1)
-    
-            # Rule 2 & 3: Tie-breaking composite matrix
-            a_min = a.min(axis=1, keepdims=True)
-            a_max = a.max(axis=1, keepdims=True)
-            a_range = a_max - a_min
-            a_range[a_range == 0] = 1.0 
-            a_normalized = (a - a_min) / a_range * 0.999999
-            
-            # Combined score ensures A2 dominates, and A3 breaks ties
-            combined_score = p.astype(float) + a_normalized
-            r23_idx = np.argmax(combined_score, axis=1)
-            
-            # Vectorized conditional merging based on the exact single True rule
-            final_idx = np.where(only_one_has_ball, r1_idx, r23_idx)
-            return pd.Series(final_idx.flatten() )
-        
-        def active_camera_index_with_ball_v2(df): 
-            cols = [c for c in df.columns if c.startswith('total_num_of_players_') ]
-            cols.sort(key=lambda x:x.split("_")[-1])
-            p=df[cols].to_numpy()
-
-            ols = [c for c in df.columns if c.startswith('has_baseketball_') ]
             cols.sort(key=lambda x:x.split("_")[-1])
             h=df[cols].to_numpy()
             
@@ -321,17 +261,85 @@ class ClipPicker():
                 final_idx[mask_zero] = np.argmax(combined_score[mask_zero], axis=1)
 
             #finally filter out timeout/break.
-            no_player_mask=p<extract_fps/2 
+            #p is total num of players detected in 3 consecutive frames. 
+            #since we extract extract_fps (6) persecond, for half seconds, we have 3 frames. 
+            #if both side the num of players per frame is less than 3 (9 for 3 frames), we assume it is timeout or break. 
+            #
+            no_player_mask=p<int(extract_fps) # 6
+            num_of_cameras_seeing_no_player=no_player_mask.sum(axis=1)
+            total_num_of_cameras=p.shape[1]
+            final_idx[num_of_cameras_seeing_no_player==total_num_of_cameras]=-1
+            return pd.Series(final_idx.flatten() )
+
+        def active_camera_index_with_ball_area(df): 
+            cols = [c for c in df.columns if c.startswith('total_num_of_players_') ]
+            cols.sort(key=lambda x:x.split("_")[-1])
+            p=df[cols].to_numpy()
+
+            ols = [c for c in df.columns if c.startswith('has_baseketball_') ]
+            cols.sort(key=lambda x:x.split("_")[-1])
+            h=df[cols].to_numpy()
+            
+            cols = [c for c in df.columns if c.startswith('total_object_area_') ]
+            cols.sort(key=lambda x:x.split("_")[-1])
+            a=df[cols].to_numpy()
+            
+            
+            # Rule 2 & 3: Tie-breaking composite matrix
+            a_min = a.min(axis=1, keepdims=True)
+            a_max = a.max(axis=1, keepdims=True)
+            a_range = a_max - a_min
+            a_range[a_range == 0] = 1.0 
+            a_normalized = (a - a_min) / a_range * 0.999999
+            # Combined score ensures A2 dominates, and A3 breaks ties
+            #combined_score = p.astype(float) + a_normalized
+            combined_score=a_normalized
+
+            true_counts = h.sum(axis=1)
+            mask_exactly_one = (true_counts == 1)
+            mask_multiple = (true_counts > 1)
+            mask_zero = (true_counts == 0)
+            
+            final_idx = np.zeros(h.shape[0], dtype=int)
+            
+            # Tier 1: Exactly One True -> Get its index directly
+            if np.any(mask_exactly_one):
+                final_idx[mask_exactly_one] = np.argmax(h[mask_exactly_one], axis=1)
+                
+            # Tier 2: Multiple Trues -> Filter combined_score by A1's True positions, then take argmax
+            if np.any(mask_multiple):
+                # Mask out combined_score elements where A1 is False by setting them to negative infinity
+                filtered_score = np.where(h, combined_score, -np.inf)
+                final_idx[mask_multiple] = np.argmax(filtered_score[mask_multiple], axis=1)
+                
+            # Tier 3: Zero Trues -> Use global argmax of combined_score
+            if np.any(mask_zero):
+                final_idx[mask_zero] = np.argmax(combined_score[mask_zero], axis=1)
+
+            #finally filter out timeout/break.
+            #p is total num of players detected in 3 consecutive frames. 
+            #since we extract extract_fps (6) persecond, for half seconds, we have 3 frames. 
+            #if both side the num of players per frame is less than 3 (9 for 3 frames), we assume it is timeout or break. 
+            #
+            no_player_mask=p<int(extract_fps) # 6
             num_of_cameras_seeing_no_player=no_player_mask.sum(axis=1)
             total_num_of_cameras=p.shape[1]
             final_idx[num_of_cameras_seeing_no_player==total_num_of_cameras]=-1
             return pd.Series(final_idx.flatten() )
         
+                
 
-        mdf['raw_active_camera_index']=active_camera_index_with_ball_v2(mdf)
-        
+        #mdf['raw_active_camera_index']=active_camera_index_with_ball_v2(mdf)
+
+        if self.active_index_strategy=='num_first':
+            mdf['raw_active_camera_index']=active_camera_index_ball_player_area(mdf)
+        else: 
+            mdf['raw_active_camera_index']=active_camera_index_with_ball_area(mdf)
+
         #test timeout or quater break;
         # condition=True
+      
+      
         # cols = [c for c in df.columns if c.startswith('total_num_of_players_') ]
         # for c in cols: 
         #     #extract 2 frames/half second.  if all courts have less than 2 players , we believe it is timeout or break.
