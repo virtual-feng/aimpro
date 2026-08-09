@@ -141,3 +141,26 @@ if __name__ == "__main__":
     else : 
         pass 
 
+
+# ffmpeg -ss 00:00:30 -to 00:01:00 -i inputA.mp4 \
+#        -ss OFFSET_B_START -to OFFSET_B_END -i inputB.mp4 \
+#        -filter_complex \
+#        "[0:v]fps=60,setpts=PTS-STARTPTS[main]; \
+#         [1:v]fps=60,setpts=PTS-STARTPTS,scale=iw/3:-1[pip]; \
+#         [main][pip]overlay=W-w-20:H-h-20:format=yuv420[outv]; \
+#         [0:a]atrim=start=0:end=30,asetpts=PTS-STARTPTS[outa]" \
+#        -map "[outv]" -map "[outa]" \
+#        -c:v libx264 -crf 18 -preset fast -c:a aac -b:a 192k \
+#        -r 60 output.mp4
+
+
+# ffmpeg -ss 00:00:30 -to 00:01:00 -i inputA.mp4 \
+#        -i inputB.mp4 \
+#        -filter_complex \
+#        "[0:v]fps=60,setpts=PTS-STARTPTS[main]; \
+#         [1:v]fps=60,trim=start=OFFSET_B_START:end=OFFSET_B_END,setpts=PTS-STARTPTS,scale=iw/3:-1[pip]; \
+#         [main][pip]overlay=W-w-20:H-h-20:format=yuv420[outv]; \
+#         [0:a]atrim=start=0:end=30,asetpts=PTS-STARTPTS[outa]" \
+#        -map "[outv]" -map "[outa]" \
+#        -c:v libx264 -crf 18 -preset fast -c:a aac -b:a 192k \
+#        -r 60 output.mp4

@@ -41,6 +41,77 @@ def call_command_line(cmd_line):
     logging.info(f"end run : {cmd_line}")
     return stdout, stderr
 
+def smooth_active_camera_index(ts, min_sequence_len=2): #2 means 1 second. 
+    
+    # Step 1: Compress array into explicit segments: [{'val': camera_id, 'len': frame_count}, ...]
+    segments = []
+    curr_val = ts[0]
+    curr_len = 1
+    
+    for val in ts[1:]:
+        if val == curr_val:
+            curr_len += 1
+        else:
+            segments.append({'val': curr_val, 'len': curr_len})
+            curr_val = val
+            curr_len = 1
+    segments.append({'val': curr_val, 'len': curr_len})
+    
+    # Step 2: Iteratively resolve segments shorter than the threshold
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(segments)):
+            if segments[i]['len'] < min_sequence_len:
+                has_left = i > 0
+                has_right = i < len(segments) - 1
+                
+                if has_left and has_right:
+                    left_valid = segments[i-1]['len'] >= min_sequence_len
+                    right_valid = segments[i+1]['len'] >= min_sequence_len
+                    
+                    # Rule 1: Prioritise a valid neighbour over an invalid one
+                    if left_valid and not right_valid:
+                        target_idx = i - 1
+                    elif right_valid and not left_valid:
+                        target_idx = i + 1
+                    else:
+                        # Rule 2 & 3: Compare lengths. If equal, tie-break to the left (i-1)
+                        if segments[i-1]['len'] >= segments[i+1]['len']:
+                            target_idx = i - 1
+                        else:
+                            target_idx = i + 1
+                elif has_left:
+                    target_idx = i - 1
+                elif has_right:
+                    target_idx = i + 1
+                else:
+                    # Entire array is shorter than the threshold
+                    break
+                
+                # Absorb the short segment's duration into the target neighbour
+                segments[target_idx]['len'] += segments[i]['len']
+                segments.pop(i)
+                
+                # Cleanup: Collapse adjacent segments that now share the same value
+                j = 0
+                while j < len(segments) - 1:
+                    if segments[j]['val'] == segments[j+1]['val']:
+                        segments[j]['len'] += segments[j+1]['len']
+                        segments.pop(j+1)
+                    else:
+                        j += 1
+                        
+                changed = True
+                break  # Restart scanning loop with updated segments
+                
+    # Step 3: Reconstruct the flat array from the smoothed segments
+    smoothed_ac = []
+    for seg in segments:
+        smoothed_ac.extend([seg['val']] * seg['len'])
+    return smoothed_ac
+
+
 def save_df(df, csv_file): 
     #automatically save a parquet file for easier read back. 
     if csv_file.lower().endswith('.csv'): 
