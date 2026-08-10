@@ -15,7 +15,7 @@ import numpy as np
 import re 
 import cv2 
 
-extract_fps=6
+extract_fps=4
 extract_img_fmt="jpg"
 
 def s_ms_offset_to_frame_file_name(s, ms, offset,ext): 

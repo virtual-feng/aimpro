@@ -11,9 +11,9 @@ import pandas  as pd
 import numpy as np  
 import re 
 from frame_extractor import extract_fps, extract_img_fmt, frame_file_name_to_s_ms_offset
-# extract_fps=6
-# extract_img_fmt="jpg"
+
 detection_chunk_size=64
+
 debug=False
 
 
@@ -76,14 +76,40 @@ class ClipPicker():
                 detect(camera_index, video_file,  frame_dir, csv_file,debug_image_dir)
 
     def detect_active_camera(self):
-        def round_ms_to_half_second(ms):
-            hs_2_ms=500
-            s, only_ms= divmod(ms, hs_2_ms)
-            only_ms=0 if only_ms<hs_2_ms else hs_2_ms 
-            return s*hs_2_ms + only_ms
+        # def round_ms_to_half_second(ms):
+        #     hs_2_ms=500
+        #     s, only_ms= divmod(ms, hs_2_ms)
+        #     only_ms=0 if only_ms<hs_2_ms else hs_2_ms 
+        #     return s*hs_2_ms + only_ms
         
-        def agg_to_half_seconds(df):
-            df['ms_rounded']=df.ms.apply(round_ms_to_half_second)
+        # def agg_to_half_seconds(df):
+        #     df['ms_rounded']=df.ms.apply(round_ms_to_half_second)
+        #     has_baseketball=[c for c in df.columns if c.startswith('has_baseketball')][0]
+        #     total_num_of_players=[c for c in df.columns if c.startswith('total_num_of_players')][0]
+        #     total_object_area=[c for c in df.columns if c.startswith('total_object_area')][0]
+        #     video_file=[c for c in df.columns if c.startswith('video_file_')][0]
+        #     file_name=[c for c in df.columns if c.startswith('file_name')][0]
+        #     adf=df.groupby('ms_rounded').agg(
+        #         {   
+        #             has_baseketball:'any',
+        #             total_num_of_players:'sum' ,
+        #             total_object_area:'sum' , 
+        #             video_file:'first',
+        #             file_name:'first'
+        #          } 
+        #     ).reset_index()
+        #     adf.sort_values(by='ms_rounded', inplace=True)
+        #     return adf 
+
+        
+        def agg_multiple_frames(df, num_of_frames_to_agg=2):
+            def round_ms(ms): 
+                interval = int(float(num_of_frames_to_agg)/float(extract_fps)*1000)
+                s, only_ms= divmod(ms, interval)
+                only_ms=0 if only_ms<interval else interval 
+                return s*interval + only_ms
+            
+            df['ms_rounded']=df.ms.apply(round_ms)
             has_baseketball=[c for c in df.columns if c.startswith('has_baseketball')][0]
             total_num_of_players=[c for c in df.columns if c.startswith('total_num_of_players')][0]
             total_object_area=[c for c in df.columns if c.startswith('total_object_area')][0]
@@ -96,19 +122,22 @@ class ClipPicker():
                     total_object_area:'sum' , 
                     video_file:'first',
                     file_name:'first'
-                 } 
+                    } 
             ).reset_index()
-            df.sort_values(by='ms_rounded', inplace=True)
+            adf.sort_values(by='ms_rounded', inplace=True)
             return adf 
+
+
         result_files=glob.glob(f"{self.workspace.dir}/**/obj_dection_result.parquet", recursive=True)
         mdf =None 
         for f in result_files: 
             if mdf is None: 
                 mdf=pd.read_parquet(f)
-                mdf=agg_to_half_seconds(mdf)
+                mdf=agg_multiple_frames(mdf)
+                
             else: 
                 next_df = pd.read_parquet(f)
-                next_df=agg_to_half_seconds(next_df)
+                next_df=agg_multiple_frames(next_df)
                 mdf = mdf.merge(next_df, how='inner', on = 'ms_rounded')
 
         def active_camera_index_ball_player_area(df): 
