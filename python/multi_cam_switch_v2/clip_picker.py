@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 import os 
 from ml.detectors_v2 import ObjectDetector
-from multi_cam_switch.workspace import Workspace
+from common_utils.workspace import Workspace
 import glob
 from common_utils import save_df, smooth_active_camera_index
 import pandas  as pd
@@ -76,32 +76,6 @@ class ClipPicker():
                 detect(camera_index, video_file,  frame_dir, csv_file,debug_image_dir)
 
     def detect_active_camera(self):
-        # def round_ms_to_half_second(ms):
-        #     hs_2_ms=500
-        #     s, only_ms= divmod(ms, hs_2_ms)
-        #     only_ms=0 if only_ms<hs_2_ms else hs_2_ms 
-        #     return s*hs_2_ms + only_ms
-        
-        # def agg_to_half_seconds(df):
-        #     df['ms_rounded']=df.ms.apply(round_ms_to_half_second)
-        #     has_baseketball=[c for c in df.columns if c.startswith('has_baseketball')][0]
-        #     total_num_of_players=[c for c in df.columns if c.startswith('total_num_of_players')][0]
-        #     total_object_area=[c for c in df.columns if c.startswith('total_object_area')][0]
-        #     video_file=[c for c in df.columns if c.startswith('video_file_')][0]
-        #     file_name=[c for c in df.columns if c.startswith('file_name')][0]
-        #     adf=df.groupby('ms_rounded').agg(
-        #         {   
-        #             has_baseketball:'any',
-        #             total_num_of_players:'sum' ,
-        #             total_object_area:'sum' , 
-        #             video_file:'first',
-        #             file_name:'first'
-        #          } 
-        #     ).reset_index()
-        #     adf.sort_values(by='ms_rounded', inplace=True)
-        #     return adf 
-
-        
         def agg_multiple_frames(df, num_of_frames_to_agg=2):
             def round_ms(ms): 
                 interval = int(float(num_of_frames_to_agg)/float(extract_fps)*1000)

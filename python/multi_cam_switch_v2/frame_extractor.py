@@ -5,7 +5,7 @@ from pathlib import Path
 import os 
 from ml.detectors_v2 import ObjectDetector
 from video.ffmpeg_wrapper import  extract_frames_from_synched_video
-from multi_cam_switch.workspace import Workspace
+from common_utils.workspace import Workspace
 import glob
 from common_utils import save_df, smooth_active_camera_index
 from video.synchronizer import find_offset_seconds, format_seconds_to_hhmmss

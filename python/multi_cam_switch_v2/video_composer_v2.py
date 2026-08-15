@@ -141,6 +141,8 @@ def analyze_args():
         
     parser.add_argument('-p', '--pip', choices=['Y', 'N'], default="Y")
     parser.add_argument('-w', '--watermark', choices=['Y', 'N'], default="Y")
+    parser.add_argument('-c', '--cleanup', choices=['Y', 'N'], default="Y")
+    
     return parser.parse_args()
     
 import time
@@ -168,8 +170,9 @@ if __name__ == "__main__":
     log_dir=os.getenv('log_dir')
     setup_logger('INFO', log_file=os.path.join(log_dir, f"{script_name}.log"))
     args = analyze_args()
+    workspace=Workspace(Path(__file__).name)
+            
     try:
-        workspace=Workspace(Path(__file__).name)
         video_files, output_file=args.input_files, args.output_file
         if args.root_folder: 
             video_files=[os.path.join(args.root_folder, v) for v in video_files]
@@ -203,7 +206,6 @@ if __name__ == "__main__":
 
         # fix the iphone ffmpeg -i iphone.mp4 -vcodec libx264 -crf 18 -r 30 -pix_fmt yuv420p fixed_iphone.mp4
     finally:
-        #pass 
-        workspace.remove_workspace()
-        #to drop off audio : ffmpeg -i q1.MP4 -an -c:v copy q1_na.mp4
-
+        if args.cleanup=='Y':
+            workspace.remove_workspace()
+        
