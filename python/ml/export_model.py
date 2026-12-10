@@ -19,7 +19,9 @@ print(model.model.args)
 model.export(
     format="coreml",
     imgsz=(736, 1280),   # (height, width) — matches actual training shape
+    #batch=8,
     quantize=16,           # FP16, negligible accuracy loss
     nms=False,              # YOLO26 is NMS-free
-    dynamic=False,
+    dynamic=True,
+    end2end=True
 )
